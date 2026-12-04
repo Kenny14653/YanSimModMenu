@@ -5,7 +5,7 @@
     <AssemblyName>YanSimModMenu</AssemblyName>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>disable</ImplicitUsings>
-    <!-- EDIT THIS if your game folder is somewhere else: the folder that contains YandereSimulator.exe -->
+    <!-- EDIT THIS: the folder that contains YandereSimulator.exe (with the launcher, the YandereSimulator folder next to it). Or pass -p:GameDir="..." to dotnet build. -->
     <GameDir Condition="'$(GameDir)' == ''">C:\Games\YandereSimulator</GameDir>
     <Managed>$(GameDir)\YandereSimulator_Data\Managed</Managed>
   </PropertyGroup>

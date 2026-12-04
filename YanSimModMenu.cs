@@ -12,18 +12,19 @@ using System.Runtime.CompilerServices;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-// Yandere Simulator mod menu v0.2 (BepInEx 5, Mono build).
-// Toggle key: F10 by default. Does NOT use or enable the game's debug menu and
-// never touches GameGlobals.Debug.
+// Yan Sim Mod Menu (BepInEx 5, Unity Mono build of Yandere Simulator).
+// Toggle key: Tab by default (rebindable in the config). Does NOT use or enable the game's
+// debug menu and never touches GameGlobals.Debug.
 //
-// Game members used here were checked against Assembly-CSharp.dll metadata.
-// Behavior has not been tested in-game.
+// The version number lives in one place: the Version constant in ModMenuPlugin.
+// See BUILDING.md for how to build, release and port to a new game build.
 
 namespace YanSimModMenu
 {
-    [BepInPlugin("local.yansim.modmenu", "Yan Sim Mod Menu", "0.21")]
+    [BepInPlugin("local.yansim.modmenu", "Yan Sim Mod Menu", Version)]
     public class ModMenuPlugin : BaseUnityPlugin
     {
+        public const string Version = "0.21";
         ConfigEntry<KeyCode> toggleKey;
         ConfigEntry<bool> pauseWhileOpen;
         ConfigEntry<KeyCode> throwKey;
@@ -475,7 +476,7 @@ namespace YanSimModMenu
             try { InitHarmony(); }
             catch (Exception e) { Logger.LogWarning("Harmony init failed (club perks / speed-up disabled): " + e); }
 
-            Logger.LogInfo("Yan Sim Mod Menu 0.14.1 loaded. Press " + toggleKey.Value + " in game.");
+            Logger.LogInfo("Yan Sim Mod Menu " + Version + " loaded. Press " + toggleKey.Value + " in game.");
         }
 
         void SaveSettings()
