@@ -24,7 +24,7 @@ namespace YanSimModMenu
     [BepInPlugin("local.yansim.modmenu", "Yan Sim Mod Menu", Version)]
     public class ModMenuPlugin : BaseUnityPlugin
     {
-        public const string Version = "0.21";
+        public const string Version = "0.22";
         ConfigEntry<KeyCode> toggleKey;
         ConfigEntry<bool> pauseWhileOpen;
         ConfigEntry<KeyCode> throwKey;
@@ -168,6 +168,12 @@ namespace YanSimModMenu
         string[] sceneNames;
         string sceneFilter = "";
         ConfigEntry<KeyCode> clockBackKey, clockFwdKey;
+        ConfigEntry<KeyCode> noclipKey, noclipModKey;
+        ConfigEntry<float> cfgNoclipSpeed;
+        bool noclip;
+        Vector3 noclipPos;
+        YandereScript noclipYan;
+        bool noclipCollideWas = true;
         ConfigEntry<int> cfgClockStep;
         static readonly int[] ClockSteps = { 1, 5, 10, 15, 30, 60 };
         float refreshTimer;
@@ -343,6 +349,9 @@ namespace YanSimModMenu
             clockBackKey = Config.Bind("Keys", "ClockBackKey", KeyCode.Keypad4, "Move the school clock back (hold Shift for a whole hour).");
             clockFwdKey = Config.Bind("Keys", "ClockForwardKey", KeyCode.Keypad6, "Move the school clock forward (hold Shift for a whole hour).");
             cfgClockStep = Config.Bind("Saved", "ClockStepMinutes", 10, "Minutes the clock keys move per press.");
+            noclipKey = Config.Bind("Keys", "NoclipKey", KeyCode.Q, "Noclip on / off (held together with the noclip modifier key).");
+            noclipModKey = Config.Bind("Keys", "NoclipModifierKey", KeyCode.LeftAlt, "Hold this with the noclip key. Set to None to use the noclip key alone.");
+            cfgNoclipSpeed = Config.Bind("Saved", "NoclipSpeed", 8f, "Noclip flying speed in meters per second (Shift = 3x).");
             fastForwardKey = Config.Bind("Keys", "FastForwardHoldKey", KeyCode.BackQuote, "Hold to fast-forward anything (cutscenes too) at the action speed.");
             coverKey = Config.Bind("Keys", "CoverUpKitKey", KeyCode.H, "Teleport the things that hide blood to you (raincoat, occult robe, gloves).");
             dismemberKey = Config.Bind("Keys", "DismembermentKitKey", KeyCode.U, "Teleport the dismemberment kit (circular saw and tarp) to you.");
@@ -556,6 +565,7 @@ namespace YanSimModMenu
 
             Safe("Fast loading", ApplyFastLoading);
             Safe("Time keys", HandleTimeKeys);
+            Safe("Noclip", HandleNoclip);
             if (!open && hotkeyScale > 1.001f) { if (Time.timeScale > 0f) Time.timeScale = hotkeyScale; } // 0 = a game pause screen, leave it
             else if (!open && gameSpeedOn && !(yan != null && yan.SenpaiGazing && fastSpeedUp)) Time.timeScale = gameSpeed;
 
@@ -600,6 +610,7 @@ namespace YanSimModMenu
             MaintainInfiniteItems();
             try { HandleNemesisVision(); } catch (Exception e) { Logger.LogWarning("Nemesis vision: " + e.Message); nemesisVision = false; }
             try { UpdateNoteHelper(); } catch (Exception e) { Logger.LogWarning("Note helper: " + e.Message); noteHelper = false; }
+            try { HoldNoclip(); } catch (Exception e) { Logger.LogWarning("Noclip: " + e.Message); noclip = false; }
             if (!open) return;
             // Keep the cursor free and the game from reading the mouse for movement/camera.
             Cursor.visible = true;
@@ -899,6 +910,13 @@ namespace YanSimModMenu
                 if (GUILayout.Button("Giggle now")) GiggleNow();
                 if (GUILayout.Button("Bucket trip now (hold a bucket)")) TripNow();
                 GUILayout.EndHorizontal();
+
+                GUILayout.Space(8);
+                GUILayout.Label("=== NOCLIP (" + NoclipKeyText() + ") ===");
+                if (GUILayout.Button(noclip ? "Noclip is ON - turn off" : "Noclip is off - turn on")) ToggleNoclip();
+                GUILayout.Label("Fly speed: " + cfgNoclipSpeed.Value.ToString("0") + " m/s (hold Shift for 3x)");
+                cfgNoclipSpeed.Value = Mathf.Round(GUILayout.HorizontalSlider(cfgNoclipSpeed.Value, 2f, 40f));
+                GUILayout.Label("WASD flies where the camera looks, Space goes up, Ctrl goes down. You pass through walls, floors and people.");
 
                 GUILayout.Space(8);
                 GUILayout.Label("=== STATS (same as the phone's Stats screen) ===");
@@ -1689,6 +1707,8 @@ namespace YanSimModMenu
             KeyRow("Hold to fast-forward", fastForwardKey, 25);
             KeyRow("Clock back", clockBackKey, 26);
             KeyRow("Clock forward", clockFwdKey, 27);
+            KeyRow("Noclip on / off", noclipKey, 28);
+            KeyRow("   ...held together with", noclipModKey, 29);
             GUILayout.Label("Teleport keys (pressed together with " + teleModKey.Value + "):");
             for (int i = 0; i < 9; i++) KeyRow("   " + TeleName[i], teleSlotKeys[i], 15 + i);
             spillKeyOn = GUILayout.Toggle(spillKeyOn, "Pour key works (off: no key pours, not even the game's own Z)");
@@ -1717,6 +1737,8 @@ namespace YanSimModMenu
                 fastForwardKey.Value = KeyCode.BackQuote;
                 clockBackKey.Value = KeyCode.Keypad4;
                 clockFwdKey.Value = KeyCode.Keypad6;
+                noclipKey.Value = KeyCode.Q;
+                noclipModKey.Value = KeyCode.LeftAlt;
                 for (int i = 0; i < 9; i++) teleSlotKeys[i].Value = KeyCode.Alpha1 + i;
                 rebinding = -1;
                 Config.Save();
@@ -1745,6 +1767,8 @@ namespace YanSimModMenu
                     all.Add(fastForwardKey);
                     all.Add(clockBackKey);
                     all.Add(clockFwdKey);
+                    all.Add(noclipKey);
+                    all.Add(noclipModKey);
                     ConfigEntry<KeyCode> target = all[Mathf.Clamp(rebinding, 0, all.Count - 1)];
                     target.Value = e.keyCode;
                     Config.Save();
@@ -2852,6 +2876,92 @@ namespace YanSimModMenu
                         break;
                     }
                 }
+            }
+        }
+
+        // ---------------- Noclip ----------------
+        // Like PoseMod's noclip: Ayano flies through walls, floors and students. While it's on the
+        // game's own movement is switched off (CanMove = false, which also stops its gravity) and
+        // the mod moves her every frame, so the game can't pull her back down or out of a wall.
+        // Turning it off hands movement back to the game, and she falls to the floor below.
+
+        string NoclipKeyText()
+        {
+            return (noclipModKey.Value != KeyCode.None ? noclipModKey.Value + " + " : "") + noclipKey.Value;
+        }
+
+        void HandleNoclip()
+        {
+            if (noclip && (yan == null || yan != noclipYan)) { noclip = false; noclipYan = null; }   // new scene
+            if (!open)
+            {
+                bool mod = true;
+                try { mod = noclipModKey.Value == KeyCode.None || Input.GetKey(noclipModKey.Value); } catch (Exception) { }
+                if (mod && KeyDown(noclipKey.Value)) ToggleNoclip();
+            }
+            if (!noclip) return;
+
+            yan.CanMove = false;
+            float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+            if (open || Time.timeScale <= 0f) { yan.transform.position = noclipPos; return; }   // menu or a pause screen
+
+            Vector3 move = Vector3.zero;
+            if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow)) move.z += 1f;
+            if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow)) move.z -= 1f;
+            if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow)) move.x += 1f;
+            if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow)) move.x -= 1f;
+            float vert = 0f;
+            if (Input.GetKey(KeyCode.Space)) vert += 1f;
+            if (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) vert -= 1f;
+
+            Camera cam = Camera.main;
+            Transform view = cam != null ? cam.transform : yan.transform;
+            Vector3 dir = view.forward * move.z + view.right * move.x + Vector3.up * vert;
+            if (dir.sqrMagnitude > 1f) dir.Normalize();
+            float speed = Mathf.Max(0.5f, cfgNoclipSpeed.Value);
+            if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) speed *= 3f;
+            noclipPos += dir * speed * dt;
+
+            Vector3 flat = new Vector3(view.forward.x, 0f, view.forward.z);
+            if (move.sqrMagnitude > 0f && flat.sqrMagnitude > 0.0001f) yan.transform.rotation = Quaternion.LookRotation(flat);
+            yan.transform.position = noclipPos;
+            if (yan.CharacterAnimation != null && !string.IsNullOrEmpty(yan.IdleAnim) && !yan.CharacterAnimation.IsPlaying(yan.IdleAnim))
+                yan.CharacterAnimation.CrossFade(yan.IdleAnim);
+        }
+
+        // After every game script has run: keep her where noclip put her.
+        void HoldNoclip()
+        {
+            if (!noclip || yan == null || yan != noclipYan) return;
+            yan.CanMove = false;
+            yan.transform.position = noclipPos;
+        }
+
+        void ToggleNoclip()
+        {
+            if (yan == null) { Toast("Noclip: the player isn't in this scene."); return; }
+            if (!noclip)
+            {
+                bool free = open ? canMoveWas : yan.CanMove;
+                if (!free) { Toast("Noclip: finish what you're doing first."); return; }
+                noclip = true;
+                noclipYan = yan;
+                noclipPos = yan.transform.position;
+                if (yan.MyController != null) { noclipCollideWas = yan.MyController.detectCollisions; yan.MyController.detectCollisions = false; }
+                Toast("Noclip ON: WASD fly, Space up, Ctrl down, Shift faster. " + NoclipKeyText() + " to stop.");
+                Logger.LogInfo("Noclip on.");
+            }
+            else
+            {
+                noclip = false;
+                noclipYan = null;
+                if (yan.MyController != null) yan.MyController.detectCollisions = noclipCollideWas;
+                // The game's gravity only pulls her down while she's above ground level (y > 0),
+                // so coming out of noclip underground would leave her stuck there.
+                if (yan.transform.position.y < 0f) { Vector3 p = yan.transform.position; p.y = 0f; yan.transform.position = p; }
+                if (open) canMoveWas = true; else yan.CanMove = true;
+                Toast("Noclip OFF");
+                Logger.LogInfo("Noclip off.");
             }
         }
 

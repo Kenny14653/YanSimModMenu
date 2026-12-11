@@ -64,10 +64,11 @@ These are for playing with the menu **closed**. You can rebind every key on the 
 | **=** (+) / numpad **+** | Speed up time like the debug menu: 2x, 3x, 4x, 5x, 10x, 15x, 20x, 25x |
 | **-** / numpad **-** | Time back to normal |
 | Numpad **4** / **6** | Move the school clock back / forward (10 minutes by default, Shift = 1 hour) |
+| **Left Alt + Q** | Noclip on / off: fly through walls, floors and people. **WASD** flies where the camera looks, **Space** up, **Ctrl** down, **Shift** 3x faster |
 | **Left Alt + 1–9** | Teleport: 1 School front · 2 Classroom 2-1 · 3 Computer lab · 4 Rooftop · 5 Shower room · 6 Martial Arts · 7 Occult · 8 Gardening · 9 Light Music. Each of the 9 keys can be rebound on the Extras tab; Left Alt is still held with them |
 
 ### The tabs
-- **Player:** lock sanity and health, move speed, keep all stats maxed, money, keep reputation at 100.
+- **Player:** lock sanity and health, move speed, noclip (with a fly-speed slider), keep all stats maxed, money, keep reputation at 100.
 - **Items:** tick any inventory item to get it, infinite items, pinned items that come back every day,
   bombs, Alphabet Challenge tools, infinite car battery, unlimited body bag box.
 - **Weapons:** bring weapons and murder tools to you or duplicate them, blood-clean kit, buckets.
@@ -143,6 +144,8 @@ changed that part of the game. The rest of the menu still works.
 ---
 
 ## Changelog
+
+**0.22** — **Noclip**, like PoseMod's: **Left Alt + Q** turns it on and off (both keys can be rebound on the Extras tab). Ayano flies through walls, floors and students. WASD moves where the camera looks, Space goes up, Ctrl goes down and Shift is 3x faster. The fly speed is on the Player tab. While it's on, the game's own movement and gravity are off, so you can't pick things up or talk. Turn it off and she drops to the floor below. You can only turn it on while you're free to move, not in the middle of an action.
 
 **0.21** — "Speed up actions" now speeds up only the animations, not the whole game. Attack kills (yours and the victim's animation), dismembering, washing weapons, showering, and corpse disposal (dumping, dumpster, wood chipper, burying, digging) finish faster while the clock and every other student keep normal speed. Holding **`** still fast-forwards the whole game, for cutscenes.
 
