@@ -174,6 +174,7 @@ namespace YanSimModMenu
         Vector3 noclipPos;
         YandereScript noclipYan;
         bool noclipCollideWas = true;
+        float noclipModTime = -10f;
         ConfigEntry<int> cfgClockStep;
         static readonly int[] ClockSteps = { 1, 5, 10, 15, 30, 60 };
         float refreshTimer;
@@ -2895,9 +2896,12 @@ namespace YanSimModMenu
             if (noclip && (yan == null || yan != noclipYan)) { noclip = false; noclipYan = null; }   // new scene
             if (!open)
             {
-                bool mod = true;
-                try { mod = noclipModKey.Value == KeyCode.None || Input.GetKey(noclipModKey.Value); } catch (Exception) { }
-                if (mod && KeyDown(noclipKey.Value)) ToggleNoclip();
+                // Press the modifier, then the noclip key: the modifier can be held or already let go,
+                // as long as the noclip key comes within a second of it.
+                if (KeyDown(noclipModKey.Value)) noclipModTime = Time.unscaledTime;
+                bool mod = noclipModKey.Value == KeyCode.None;
+                try { mod = mod || Input.GetKey(noclipModKey.Value) || Time.unscaledTime - noclipModTime < 1f; } catch (Exception) { }
+                if (mod && KeyDown(noclipKey.Value)) { noclipModTime = -10f; ToggleNoclip(); }
             }
             if (!noclip) return;
 
