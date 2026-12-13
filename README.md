@@ -145,6 +145,8 @@ changed that part of the game. The rest of the menu still works.
 
 ## Changelog
 
+**0.22.1** — Fix: the game froze in the science lab's emergency shower (and could in the locker room) when Ayano was wearing another club's outfit from that club's changing booth. The game drops a bloody copy of "her club's" uniform, and her real club has none, so it threw an error every frame. During the shower she now counts as the club whose outfit she's wearing.
+
 **0.22** — **Noclip**, like PoseMod's: press **Left Alt**, then **Q** (within a second) to turn it on and off (both keys can be rebound on the Extras tab). Ayano flies through walls, floors and students. WASD moves where the camera looks, Space goes up, Ctrl goes down and Shift is 3x faster. The fly speed is on the Player tab. While it's on, the game's own movement and gravity are off, so you can't pick things up or talk. Turn it off and she drops to the floor below. You can only turn it on while you're free to move, not in the middle of an action.
 
 **0.21** — "Speed up actions" now speeds up only the animations, not the whole game. Attack kills (yours and the victim's animation), dismembering, washing weapons, showering, and corpse disposal (dumping, dumpster, wood chipper, burying, digging) finish faster while the clock and every other student keep normal speed. Holding **`** still fast-forwards the whole game, for cutscenes.

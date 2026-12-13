@@ -24,7 +24,7 @@ namespace YanSimModMenu
     [BepInPlugin("local.yansim.modmenu", "Yan Sim Mod Menu", Version)]
     public class ModMenuPlugin : BaseUnityPlugin
     {
-        public const string Version = "0.22";
+        public const string Version = "0.22.1";
         ConfigEntry<KeyCode> toggleKey;
         ConfigEntry<bool> pauseWhileOpen;
         ConfigEntry<KeyCode> throwKey;
@@ -2084,6 +2084,17 @@ namespace YanSimModMenu
                 Logger.LogInfo("Club changing booth patch applied.");
             }
             catch (Exception e) { Logger.LogWarning("Club changing booth patch failed: " + e.Message); }
+            try
+            {
+                harmony.Patch(AccessTools.Method(typeof(EmergencyShowerScript), "Update"),
+                    prefix: new HarmonyMethod(typeof(ModMenuPlugin).GetMethod("EmergencyShowerPrefix")),
+                    finalizer: new HarmonyMethod(typeof(ModMenuPlugin).GetMethod("EmergencyShowerFinalizer")));
+                harmony.Patch(AccessTools.Method(typeof(TallLockerScript), "Update"),
+                    prefix: new HarmonyMethod(typeof(ModMenuPlugin).GetMethod("TallLockerPrefix")),
+                    finalizer: new HarmonyMethod(typeof(ModMenuPlugin).GetMethod("TallLockerFinalizer")));
+                Logger.LogInfo("Club outfit shower patch applied.");
+            }
+            catch (Exception e) { Logger.LogWarning("Club outfit shower patch failed: " + e.Message); }
             Type[] types = { typeof(FootprintScript), typeof(FootprintSpawnerScript), typeof(SecurityCameraScript), typeof(ShutterScript), typeof(ShutterScript),
                 typeof(StruggleBarScript), typeof(StudentScript), typeof(StudentScript), typeof(StudentScript), typeof(StudentScript), typeof(StudentScript),
                 typeof(StudentScript), typeof(StudentScript), typeof(TaskManagerScript), typeof(WeaponScript), typeof(WeaponScript), typeof(YandereScript),
@@ -2474,6 +2485,37 @@ namespace YanSimModMenu
         }
 
         public static void BoothFinalizer(ChangingBoothScript __instance, int __state)
+        {
+            if (__instance == null || __instance.Yandere == null) return;
+            YandereScript y = __instance.Yandere;
+            // Remember whose outfit she is wearing, for the showers (below).
+            if (y.ClubAttire) attireClub = __state >= 0 ? __instance.ClubID : y.Club;
+            if (__state >= 0) y.Club = (ClubType)__state;
+        }
+
+        // Taking a shower in club clothes drops a bloody copy of them: TallLocker.BloodyClubUniform[Yandere.Club].
+        // In another club's outfit (from that club's booth) Yandere.Club is still her real club, which has no such
+        // uniform (or None), so the game threw an error every frame and the emergency shower never ended.
+        // For the length of the shower's / locker's own Update she counts as the club whose outfit she's wearing.
+        static ClubType attireClub = ClubType.None;
+
+        static int SpoofAttireClub(YandereScript y)
+        {
+            if (y == null) return -1;
+            if (!y.ClubAttire) { attireClub = ClubType.None; return -1; }
+            if (attireClub == ClubType.None || attireClub == y.Club) return -1;
+            int old = (int)y.Club;
+            y.Club = attireClub;
+            return old;
+        }
+
+        public static void EmergencyShowerPrefix(EmergencyShowerScript __instance, out int __state) { __state = __instance != null ? SpoofAttireClub(__instance.Yandere) : -1; }
+        public static void EmergencyShowerFinalizer(EmergencyShowerScript __instance, int __state)
+        {
+            if (__state >= 0 && __instance != null && __instance.Yandere != null) __instance.Yandere.Club = (ClubType)__state;
+        }
+        public static void TallLockerPrefix(TallLockerScript __instance, out int __state) { __state = __instance != null ? SpoofAttireClub(__instance.Yandere) : -1; }
+        public static void TallLockerFinalizer(TallLockerScript __instance, int __state)
         {
             if (__state >= 0 && __instance != null && __instance.Yandere != null) __instance.Yandere.Club = (ClubType)__state;
         }
