@@ -29,4 +29,9 @@
     <Reference Include="UnityEngine.AnimationModule"><HintPath>$(Managed)\UnityEngine.AnimationModule.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The Endless Mode simulator is a separate program, not part of the mod. -->
+    <Compile Remove="tests\**" />
+  </ItemGroup>
+
 </Project>

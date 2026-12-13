@@ -24,7 +24,7 @@ namespace YanSimModMenu
     [BepInPlugin("local.yansim.modmenu", "Yan Sim Mod Menu", Version)]
     public class ModMenuPlugin : BaseUnityPlugin
     {
-        public const string Version = "0.22.1";
+        public const string Version = "0.23";
         ConfigEntry<KeyCode> toggleKey;
         ConfigEntry<bool> pauseWhileOpen;
         ConfigEntry<KeyCode> throwKey;
@@ -485,6 +485,7 @@ namespace YanSimModMenu
 
             try { InitHarmony(); }
             catch (Exception e) { Logger.LogWarning("Harmony init failed (club perks / speed-up disabled): " + e); }
+            endless = EndlessMode.Create(Config, harmony ?? new Harmony("local.yansim.modmenu.endless"), Logger);
 
             Logger.LogInfo("Yan Sim Mod Menu " + Version + " loaded. Press " + toggleKey.Value + " in game.");
         }
@@ -554,8 +555,11 @@ namespace YanSimModMenu
         //  Frame loop
         // ------------------------------------------------------------------
 
+        EndlessMode endless;
+
         void Update()
         {
+            if (endless != null) { try { endless.Update(); } catch (Exception e) { Logger.LogWarning("Endless: " + e.Message); } }
             bool pressed = false;
             try { pressed = Input.GetKeyDown(toggleKey.Value); }
             catch (Exception e) { Logger.LogWarning("Input error: " + e.Message); }
@@ -800,6 +804,7 @@ namespace YanSimModMenu
 
         void OnGUI()
         {
+            if (endless != null) { try { endless.OnGUI(); } catch (Exception e) { Logger.LogWarning("Endless window: " + e.Message); } }
             // Backup way to catch the menu key, in case a scene stops Input.GetKeyDown from seeing it.
             Event ev = Event.current;
             if (rebinding < 0 && ev != null && ev.type == EventType.KeyDown && toggleKey != null &&

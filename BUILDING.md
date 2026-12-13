@@ -10,6 +10,7 @@ the mod to a new build of the game.
 | File | What it is | Needed for |
 |---|---|---|
 | `YanSimModMenu.cs` | All of the mod's code. | Building |
+| `EndlessCore.cs`, `EndlessGen.cs`, `EndlessMode.cs` | Endless Mode (see ENDLESS.md). The first two don't use Unity, so they can be tested on their own. | Building |
 | `YanSimModMenu.csproj` | The project file. It tells `dotnet build` to make a .NET Framework 4.7.2 DLL called `YanSimModMenu.dll`, and where to find the game and BepInEx DLLs it compiles against. | Building |
 
 Both files go in the same folder, and `dotnet build` won't work without the `.csproj`. Players never
@@ -125,3 +126,14 @@ If one feature stops working, this is where to look in the new game code:
 
 If BepInEx stops loading the game entirely (for example after a big Unity engine upgrade), update to
 the newest BepInEx 5.4.x, then rebuild the mod against the new `BepInEx\core` files.
+
+## Testing Endless Mode outside the game
+`tests/EndlessSim.cs` plays hundreds of weeks against a copy of your Custom Mode files, with a fake game
+that kills, expels and matchmakes students. It needs only the two Unity-free files:
+
+```
+csc -t:library -out:core.dll EndlessCore.cs EndlessGen.cs
+csc -out:sim.exe -r:core.dll tests\EndlessSim.cs
+sim.exe <empty folder for campaigns> <folder with copies of Custom.json, CustomTopics.json, Misc.json> <folder with a copy of CustomMode> 500
+```
+It prints any week that fails the checks; the last line says how many problems there were.
