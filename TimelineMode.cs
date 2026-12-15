@@ -637,7 +637,10 @@ namespace YanSimModMenu
             t = null;
             try
             {
-                string p = Path.Combine(Path.Combine(Application.streamingAssetsPath, "Portraits"), "Student_" + id + ".png");
+                // Ayano's portrait is YanderePortrait.png (the game writes it with her current look);
+                // Portraits/Student_0.png is not Ayano.
+                string p = id < 0 ? Path.Combine(Application.streamingAssetsPath, "YanderePortrait.png")
+                                  : Path.Combine(Path.Combine(Application.streamingAssetsPath, "Portraits"), "Student_" + id + ".png");
                 if (File.Exists(p))
                 {
                     // ImageConversion.LoadImage(Texture2D, byte[], bool), found by reflection (its span overload can't be compiled against here)
@@ -709,7 +712,7 @@ namespace YanSimModMenu
             if (line != null && line.A != "narr")
             {
                 int id; Texture2D p = null;
-                if (line.A == "Ayano") p = Portrait(0);
+                if (line.A == "Ayano") p = Portrait(-1);
                 else if (script.Chars.TryGetValue(line.A, out id)) p = Portrait(id);
                 if (p != null) { GUI.DrawTexture(new Rect(x, r.y + 20, 150, 190), p, ScaleMode.ScaleToFit); x += 170; }
             }
