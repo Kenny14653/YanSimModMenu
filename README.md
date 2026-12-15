@@ -148,6 +148,8 @@ changed that part of the game. The rest of the menu still works.
 
 ## Changelog
 
+**0.24.1** — Performance fix: Alternate Timelines no longer reads the game's save records (stored in the Windows registry) dozens of times every frame. It reads them once when the school day loads, and checks for story events 5 times a second instead of every frame. The menu also searches the scene for the topic and social windows only every 10 seconds instead of every second.
+
 **0.24** — **Alternate Timeline Mode** (see [TIMELINES.md](TIMELINES.md)): "what if" stories played inside the real game, chosen on a timeline screen (**F9** or the ALTERNATE TIMELINES button on the title screen). **The Secret Revealed** is fully playable: Osana finds Ayano's notes about Senpai and spends her week watching, following and questioning you. It has a suspicion system, branching conversations that remember your earlier answers, a journal with documents and decisions (**L**), and 7 endings (normal, secret and true) with grades and a record of the endings you've reached. Each save slot keeps its own timeline save, with daily checkpoints. The other five timelines are listed as planned and can't be started yet.
 
 **0.23** — **Endless Mode** (see [ENDLESS.md](ENDLESS.md)): 1980s Custom Mode with no last week. After week 10 the game goes on to week 11, 12 ... instead of the ending. Every week a new rival is generated (name, look, personality, difficulty, friends, Student Info, intro narration, diary), and transfer students replace students who are gone. Campaigns are saved in `BepInEx\config\EndlessMode` with history, statistics, backups, export and import. Open it with **F8** or the ENDLESS MODE button on the title screen.

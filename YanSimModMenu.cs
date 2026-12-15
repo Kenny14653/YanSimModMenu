@@ -24,7 +24,7 @@ namespace YanSimModMenu
     [BepInPlugin("local.yansim.modmenu", "Yan Sim Mod Menu", Version)]
     public class ModMenuPlugin : BaseUnityPlugin
     {
-        public const string Version = "0.24";
+        public const string Version = "0.24.1";
         ConfigEntry<KeyCode> toggleKey;
         ConfigEntry<bool> pauseWhileOpen;
         ConfigEntry<KeyCode> throwKey;
@@ -655,11 +655,17 @@ namespace YanSimModMenu
             }
         }
 
+        float uiSearchAt;
         void Refresh()
         {
             if (yan == null) yan = FindObjectOfType<YandereScript>();
-            if (topicUI == null) topicUI = FindObjectOfType<TopicInterfaceScript>(true);
-            if (socialUI == null) socialUI = FindObjectOfType<SocialScript>(true);
+            // searching inactive objects too goes through the whole scene, so it's only retried every 10 s
+            if ((topicUI == null || socialUI == null) && Time.unscaledTime >= uiSearchAt)
+            {
+                uiSearchAt = Time.unscaledTime + 10f;
+                if (topicUI == null) topicUI = FindObjectOfType<TopicInterfaceScript>(true);
+                if (socialUI == null) socialUI = FindObjectOfType<SocialScript>(true);
+            }
             if (manager == null) manager = FindObjectOfType<StudentManagerScript>();
             if (manager != null)
             {

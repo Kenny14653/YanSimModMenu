@@ -169,6 +169,7 @@ namespace YanSimModMenu
                 int profile = GameGlobals.Profile, week = DateGlobals.Week, day = (int)DateGlobals.Weekday;
                 yan = UnityEngine.Object.FindObjectOfType<YandereScript>();
                 sm = yan != null ? yan.StudentManager : UnityEngine.Object.FindObjectOfType<StudentManagerScript>();
+                ReadGlobals(week, day);
 
                 // A new game was started for a timeline: Monday of week 1.
                 string pending = cfgPending.Value;
@@ -278,26 +279,45 @@ namespace YanSimModMenu
             try { return sm != null && sm.Students != null && id < sm.Students.Length ? sm.Students[id] : null; } catch (Exception) { return null; }
         }
 
+        // The game keeps its records in PlayerPrefs (the registry on Windows), which is slow to read.
+        // They only change between days, so they are read once when the school day loads.
+        int curDay, curWeek;
+        readonly HashSet<int> goneAtLoad = new HashSet<int>();
+
+        void ReadGlobals(int week, int day)
+        {
+            curWeek = week; curDay = day;
+            goneAtLoad.Clear();
+            for (int id = 2; id < 100; id++)
+                if (StudentGlobals.GetStudentDead(id) || StudentGlobals.GetStudentKidnapped(id) || StudentGlobals.GetStudentMissing(id)) goneAtLoad.Add(id);
+            goneCheck = 0f;
+        }
+
         bool OsanaAlive()
         {
-            if (StudentGlobals.GetStudentDead(OsanaId) || StudentGlobals.GetStudentKidnapped(OsanaId) || StudentGlobals.GetStudentMissing(OsanaId)) return false;
+            if (goneAtLoad.Contains(OsanaId)) return false;
             StudentScript o = Student(OsanaId);
             return o == null || o.Alive;
         }
 
         float goneCheck; int goneCache;
-        // Students who are dead, kidnapped or missing (this scene's bodies count straight away).
+        // Students who are dead, kidnapped or missing: the game's records from the start of the day,
+        // plus this scene's students who have died since.
         int Gone(bool now)
         {
             if (!now && Time.unscaledTime < goneCheck) return goneCache;
             goneCheck = Time.unscaledTime + 1f;
-            int n = 0;
-            for (int id = 2; id < 100; id++)
+            int n = goneAtLoad.Count;
+            try
             {
-                bool g = StudentGlobals.GetStudentDead(id) || StudentGlobals.GetStudentKidnapped(id) || StudentGlobals.GetStudentMissing(id);
-                if (!g) { StudentScript s = Student(id); if (s != null && !s.Alive) g = true; }
-                if (g) n++;
+                if (sm != null && sm.Students != null)
+                    for (int id = 2; id < 100 && id < sm.Students.Length; id++)
+                    {
+                        StudentScript s = sm.Students[id];
+                        if (s != null && !s.Alive && !goneAtLoad.Contains(id)) n++;
+                    }
             }
+            catch (Exception) { }
             goneCache = n;
             return n;
         }
@@ -338,8 +358,8 @@ namespace YanSimModMenu
                 StudentScript o = Student(OsanaId);
                 switch (name)
                 {
-                    case "day": return (int)DateGlobals.Weekday;
-                    case "week": return DateGlobals.Week;
+                    case "day": return curDay;
+                    case "week": return curWeek;
                     case "hour": return sm != null && sm.Clock != null ? sm.Clock.HourTime : 0;
                     case "near": return InClass() || o == null || !o.Alive ? 999 : Dist(o, yan);
                     case "sees": return Sees() ? 1 : 0;
@@ -476,7 +496,7 @@ namespace YanSimModMenu
         //  Update
         // ==================================================================
         bool selectOpen, journalOpen, dialogueOpen;
-        float prevScale = 1f, saveAt;
+        float prevScale = 1f, saveAt, dueCheck;
 
         public void Update()
         {
@@ -512,8 +532,9 @@ namespace YanSimModMenu
             }
             if (Playing) Watch(dt);
 
-            if (Playing)
+            if (Playing && Time.unscaledTime >= dueCheck)
             {
+                dueCheck = Time.unscaledTime + 0.2f;
                 StoryEvent e = runner.Due();
                 if (e != null)
                 {
@@ -668,7 +689,7 @@ namespace YanSimModMenu
             run.State.Vars.TryGetValue("trust", out trust);
             Rect r = new Rect(10, 10, 430, run.State.Objective.Length > 0 ? 96 : 58);
             GUI.Box(r, "", box);
-            GUI.Label(new Rect(20, 14, 410, 22), "<b>" + info.Name.ToUpper() + "</b>   " + DayName((int)DateGlobals.Weekday) + (tailing != null ? "   <color=#ff6688>Osana is following you</color>" : ""), hud);
+            GUI.Label(new Rect(20, 14, 410, 22), "<b>" + info.Name.ToUpper() + "</b>   " + DayName(curDay) + (tailing != null ? "   <color=#ff6688>Osana is following you</color>" : ""), hud);
             Color c = s >= 75 ? new Color(1f, 0.2f, 0.25f) : s >= 50 ? new Color(1f, 0.55f, 0.2f) : s >= 25 ? new Color(1f, 0.85f, 0.3f) : new Color(0.5f, 0.9f, 0.6f);
             GUI.Label(new Rect(20, 36, 120, 22), "Suspicion", hud);
             GUI.DrawTexture(new Rect(100, 41, 200, 12), Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0, new Color(0.25f, 0.25f, 0.25f, 1f), 0, 0);
