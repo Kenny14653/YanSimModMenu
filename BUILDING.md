@@ -11,7 +11,6 @@ the mod to a new build of the game.
 |---|---|---|
 | `YanSimModMenu.cs` | All of the mod's code. | Building |
 | `EndlessCore.cs`, `EndlessGen.cs`, `EndlessMode.cs` | Endless Mode (see ENDLESS.md). The first two don't use Unity, so they can be tested on their own. | Building |
-| `StoryCore.cs`, `Timelines.cs`, `TimelineMode.cs` | Alternate Timeline Mode (see TIMELINES.md): the story engine, the timelines and their scripts, and the game side. The first two (with `EndlessCore.cs`) don't use Unity. | Building |
 | `YanSimModMenu.csproj` | The project file. It tells `dotnet build` to make a .NET Framework 4.7.2 DLL called `YanSimModMenu.dll`, and where to find the game and BepInEx DLLs it compiles against. | Building |
 
 Both files go in the same folder, and `dotnet build` won't work without the `.csproj`. Players never
@@ -138,13 +137,3 @@ csc -out:sim.exe -r:core.dll tests\EndlessSim.cs
 sim.exe <empty folder for campaigns> <folder with copies of Custom.json, CustomTopics.json, Misc.json> <folder with a copy of CustomMode> 500
 ```
 It prints any week that fails the checks; the last line says how many problems there were.
-
-## Testing Alternate Timelines outside the game
-`tests/StoryTest.cs` parses every playable timeline, checks its script, plays it 1500 times with random
-choices and random game events, and then plays a few fixed routes (the true ending, the friendship ending,
-the blackmail ending). It prints which endings were reached and any choice that never came up.
-```
-csc -t:library -out:story.dll StoryCore.cs Timelines.cs EndlessCore.cs
-csc -out:storytest.exe -r:story.dll tests\StoryTest.cs
-storytest.exe
-```
