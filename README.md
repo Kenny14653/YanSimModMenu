@@ -146,6 +146,8 @@ changed that part of the game. The rest of the menu still works.
 
 ## Changelog
 
+**0.25.1** — Rebuilt and checked for game build 535.
+
 **0.25** — Alternate Timeline Mode removed. The 0.24.1 performance fix to the menu is kept. Timeline saves in `BepInEx\config\AlternateTimelines` aren't used anymore and can be deleted.
 
 **0.24.2** — Alternate Timelines: Ayano's dialogue portrait now uses the game's own Ayano portrait (`YanderePortrait.png`). It used to show the wrong student.
