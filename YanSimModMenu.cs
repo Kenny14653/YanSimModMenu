@@ -24,10 +24,12 @@ namespace YanSimModMenu
     [BepInPlugin("local.yansim.modmenu", "Yan Sim Mod Menu", Version)]
     public class ModMenuPlugin : BaseUnityPlugin
     {
-        public const string Version = "0.26";
+        public const string Version = "0.26.1";
         ConfigEntry<KeyCode> toggleKey;
         ConfigEntry<bool> pauseWhileOpen;
         static ConfigEntry<float> menuScale;
+        static ConfigEntry<bool> fitScreen;
+        bool hudFitErr;
 
         // Size of the menus and on-screen text. The menus are laid out for a 1080p screen, so on a
         // bigger screen (1440p, 4K) everything is scaled up to the same size it has at 1080p.
@@ -408,6 +410,7 @@ namespace YanSimModMenu
             cfgWeeklyWatchers = Config.Bind("Saved", "WeeklyRivalWatchers", true, "1980s Custom Mode: more students watch the rival each week (week 1: none, week 10: 6 extra).");
             cfgInstantMatch = Config.Bind("Saved", "InstantMatchmaking", false, "Max the rival/suitor affection so the rival confesses to her suitor at the end of the first day (202X and 1980s).");
             pauseWhileOpen = Config.Bind("General", "PauseWhileOpen", true, "Pause the game (timeScale 0) while the menu is open.");
+            fitScreen = Config.Bind("General", "FitToScreen", false, "Always run the game full screen at your screen's own size (for screens the game's resolution list doesn't offer, like 2560x1600).");
             menuScale = Config.Bind("General", "MenuScale", 0f, "Size of the mod menus and on-screen text. 0 = automatic (same size as on a 1080p screen, so 2 on a 4K screen). 1 = original size, 1.5 = 50% bigger, and so on.");
 
             cfgLockSanity = Config.Bind("Saved", "LockSanity", false, "Keep sanity at 100%.");
@@ -573,8 +576,113 @@ namespace YanSimModMenu
 
         EndlessMode endless;
 
+        // ---------------- Fit to screen ----------------
+        // The game's resolution list only offers some sizes, so on a 16:10 laptop it ends up with black bars.
+        // Instead of forcing a size all the time, this changes the game's own requests: whenever the game
+        // asks for a FULL SCREEN size (the resolution screen, the settings menu, coming back from making
+        // portraits), it gets the monitor's own size instead. Everything else is left alone:
+        //  - windowed requests, e.g. the 512x512 window the game uses to take Custom Mode / student portraits,
+        //  - anything smaller than 800 pixels wide,
+        //  - screenshots and photos (they capture whatever size the game is at).
+        static void NativeSize(out int w, out int h)
+        {
+            w = Display.main.systemWidth; h = Display.main.systemHeight;
+            if (w <= 0 || h <= 0) { w = Screen.currentResolution.width; h = Screen.currentResolution.height; }
+        }
+
+        static bool FitApplies(int width, FullScreenMode mode)
+        {
+            return fitScreen != null && fitScreen.Value && mode != FullScreenMode.Windowed && width >= 800;
+        }
+
+        public static void FitResModePrefix(ref int width, ref int height, FullScreenMode fullscreenMode)
+        {
+            if (!FitApplies(width, fullscreenMode)) return;
+            int w, h; NativeSize(out w, out h);
+            if (w > 0 && h > 0) { width = w; height = h; }
+        }
+
+        public static void FitResBoolPrefix(ref int width, ref int height, bool fullscreen)
+        {
+            FitResModePrefix(ref width, ref height, fullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed);
+        }
+
+        void PatchFitScreen()
+        {
+            int n = 0;
+            foreach (MethodInfo m in typeof(Screen).GetMethods(BindingFlags.Public | BindingFlags.Static))
+            {
+                if (m.Name != "SetResolution") continue;
+                ParameterInfo[] ps = m.GetParameters();
+                if (ps.Length < 3 || ps[0].ParameterType != typeof(int) || ps[1].ParameterType != typeof(int)) continue;
+                string pre = ps[2].ParameterType == typeof(FullScreenMode) ? "FitResModePrefix" : ps[2].ParameterType == typeof(bool) ? "FitResBoolPrefix" : null;
+                if (pre == null) continue;
+                try { harmony.Patch(m, prefix: new HarmonyMethod(typeof(ModMenuPlugin).GetMethod(pre))); n++; }
+                catch (Exception e) { Logger.LogWarning("Fit to screen patch (" + ps.Length + " args) failed: " + e.Message); }
+            }
+            Logger.LogInfo("Fit to screen patches applied: " + n + ".");
+        }
+
+        // The game's own HUD (NGUI) is laid out for a 16:9 screen. On a narrower screen (16:10, 4:3) the parts
+        // near the left and right edges end up off screen. While "Fit to screen" is on and the screen is
+        // narrower than 16:9, every UI root is told to fit the whole 1920x1080 layout inside the screen
+        // (the spare space goes above and below). Each root's own settings are kept and put back when the
+        // option is turned off or the screen is 16:9 or wider.
+        class RootState { public UIRoot.Scaling Style; public int W, H; public bool FitW, FitH; }
+        readonly Dictionary<UIRoot, RootState> fittedRoots = new Dictionary<UIRoot, RootState>();
+        float hudCheckAt;
+
+        void UpdateHudFit()
+        {
+            if (Time.unscaledTime < hudCheckAt) return;
+            hudCheckAt = Time.unscaledTime + 0.5f;
+            bool want = fitScreen.Value && Screen.height > 0 && (float)Screen.width / Screen.height < 16f / 9f - 0.01f && Screen.width >= 800;
+            List<UIRoot> roots = UIRoot.list;
+            if (roots == null) return;
+            if (want)
+            {
+                foreach (UIRoot r in roots)
+                {
+                    if (r == null || fittedRoots.ContainsKey(r)) continue;
+                    fittedRoots[r] = new RootState { Style = r.scalingStyle, W = r.manualWidth, H = r.manualHeight, FitW = r.fitWidth, FitH = r.fitHeight };
+                    r.scalingStyle = UIRoot.Scaling.Constrained;
+                    r.manualWidth = 1920;
+                    r.manualHeight = 1080;
+                    r.fitWidth = true;
+                    r.fitHeight = true;
+                    try { r.UpdateScale(true); } catch (Exception) { }
+                }
+            }
+            if (!want || fittedRoots.Count > 0)
+            {
+                List<UIRoot> done = new List<UIRoot>();
+                foreach (KeyValuePair<UIRoot, RootState> kv in fittedRoots)
+                {
+                    if (kv.Key == null) { done.Add(kv.Key); continue; }   // the scene that had it is gone
+                    if (want) continue;
+                    UIRoot r = kv.Key; RootState st = kv.Value;
+                    r.scalingStyle = st.Style; r.manualWidth = st.W; r.manualHeight = st.H; r.fitWidth = st.FitW; r.fitHeight = st.FitH;
+                    try { r.UpdateScale(true); } catch (Exception) { }
+                    done.Add(r);
+                }
+                foreach (UIRoot r in done) fittedRoots.Remove(r);
+            }
+        }
+
+        // Turning the option on applies it right away, unless the game is in a windowed or small mode
+        // (for example while it's taking portraits); then it waits for the game's next full screen request.
+        void ApplyFitScreenNow()
+        {
+            if (!Screen.fullScreen || Screen.width < 800 || SceneManager.GetActiveScene().name == "PortraitScene") return;
+            int w, h; NativeSize(out w, out h);
+            if (w <= 0 || h <= 0 || (Screen.width == w && Screen.height == h)) return;
+            Screen.SetResolution(w, h, FullScreenMode.FullScreenWindow);
+            Logger.LogInfo("Fit to screen: " + w + "x" + h + ".");
+        }
+
         void Update()
         {
+            try { UpdateHudFit(); } catch (Exception e) { if (!hudFitErr) { hudFitErr = true; Logger.LogWarning("HUD fit: " + e.Message); } }
             if (endless != null) { try { endless.Update(); } catch (Exception e) { Logger.LogWarning("Endless: " + e.Message); } }
             bool pressed = false;
             try { pressed = Input.GetKeyDown(toggleKey.Value); }
@@ -890,6 +998,14 @@ namespace YanSimModMenu
                 if (GUILayout.Button("+", GUILayout.Width(26))) menuScale.Value = Mathf.Min(4f, menuScale.Value + 0.25f);
             }
             GUILayout.EndHorizontal();
+
+            int nw, nh; NativeSize(out nw, out nh);
+            bool fit = GUILayout.Toggle(fitScreen.Value, "Fit the game to my screen (" + nw + "x" + nh + ", no black bars, HUD kept on screen)   now " + Screen.width + "x" + Screen.height);
+            if (fit != fitScreen.Value)
+            {
+                fitScreen.Value = fit;
+                if (fit) { try { ApplyFitScreenNow(); } catch (Exception e) { Logger.LogWarning("Fit to screen: " + e.Message); } }
+            }
 
             tab = GUILayout.Toolbar(tab, tabs);
             scroll = GUILayout.BeginScrollView(scroll);
@@ -2113,6 +2229,7 @@ namespace YanSimModMenu
         void InitHarmony()
         {
             harmony = new Harmony("local.yansim.modmenu");
+            PatchFitScreen();
             try
             {
                 harmony.Patch(AccessTools.Method(typeof(BucketScript), "Update"),

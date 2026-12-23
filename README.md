@@ -146,6 +146,8 @@ changed that part of the game. The rest of the menu still works.
 
 ## Changelog
 
+**0.26.1** — **Fit the game to my screen** (top of the menu, saved as `FitToScreen`): for screens the game's resolution list doesn't offer, like 16:10 laptops (2560×1600). Whenever the game asks for a full screen size, it gets your monitor's own size instead, so there are no black bars. Windowed requests are left alone, including the 512×512 window the game uses to make Custom Mode and student portraits, as are screenshots and photos. On screens narrower than 16:9, the game's HUD is fitted inside the screen so nothing near the edges is cut off. The original HUD settings come back when the option is off.
+
 **0.26** — The menus now scale with the screen. They're laid out for 1080p, so on bigger screens (1440p, 1600p laptops, 4K) they used to be tiny. **Menu size: Auto** (top of the menu) scales them to the same size they have at 1080p. Untick Auto and use − / + to pick your own size (saved as `MenuScale` in the config). This covers the main menu, the Endless Mode window, the corner messages and the topic helper.
 
 **0.25.1** — Rebuilt and checked for game build 535.
