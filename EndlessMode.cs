@@ -273,14 +273,14 @@ namespace YanSimModMenu
         {
             string sc = SceneManager.GetActiveScene().name;
             if (!open && (sc == "NewTitleScene" || sc == "TitleScene" || sc == "CustomModeScene"))
-                if (GUI.Button(new Rect(Screen.width - 190, 10, 180, 34), "ENDLESS MODE (" + cfgKey.Value + ")")) Toggle();
+                if (GUI.Button(new Rect(ModMenuPlugin.GuiW - 190, 10, 180, 34), "ENDLESS MODE (" + cfgKey.Value + ")")) Toggle();
             if (!open && Running && cfgHud.Value && active.CurrentRival != null && sc == "SchoolScene")
             {
                 string t = "ENDLESS  Week " + active.ShownWeek + "  |  " + active.CurrentRival.Str("Name") + "  |  " + active.CurrentRival.Str("DifficultyName") +
                            (active.CurrentRival.Str("Special").Length > 0 ? "  |  " + active.CurrentRival.Str("Special") : "");
                 GUIStyle hud = new GUIStyle(GUI.skin.label) { richText = true, fontSize = 14 };
-                GUI.Label(new Rect(10, Screen.height - 28, 900, 24), t, hud);
-                if (warning.Length > 0) GUI.Label(new Rect(10, Screen.height - 52, 1400, 24), "<color=yellow>" + warning + "</color>", hud);
+                GUI.Label(new Rect(10, ModMenuPlugin.GuiH - 28, 900, 24), t, hud);
+                if (warning.Length > 0) GUI.Label(new Rect(10, ModMenuPlugin.GuiH - 52, 1400, 24), "<color=yellow>" + warning + "</color>", hud);
             }
             if (!open) return;
             bool rich = GUI.skin.label.richText;

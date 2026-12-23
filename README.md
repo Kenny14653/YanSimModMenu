@@ -146,6 +146,8 @@ changed that part of the game. The rest of the menu still works.
 
 ## Changelog
 
+**0.26** — The menus now scale with the screen. They're laid out for 1080p, so on bigger screens (1440p, 1600p laptops, 4K) they used to be tiny. **Menu size: Auto** (top of the menu) scales them to the same size they have at 1080p. Untick Auto and use − / + to pick your own size (saved as `MenuScale` in the config). This covers the main menu, the Endless Mode window, the corner messages and the topic helper.
+
 **0.25.1** — Rebuilt and checked for game build 535.
 
 **0.25** — Alternate Timeline Mode removed. The 0.24.1 performance fix to the menu is kept. Timeline saves in `BepInEx\config\AlternateTimelines` aren't used anymore and can be deleted.

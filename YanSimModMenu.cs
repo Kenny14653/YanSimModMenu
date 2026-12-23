@@ -24,9 +24,24 @@ namespace YanSimModMenu
     [BepInPlugin("local.yansim.modmenu", "Yan Sim Mod Menu", Version)]
     public class ModMenuPlugin : BaseUnityPlugin
     {
-        public const string Version = "0.25.1";
+        public const string Version = "0.26";
         ConfigEntry<KeyCode> toggleKey;
         ConfigEntry<bool> pauseWhileOpen;
+        static ConfigEntry<float> menuScale;
+
+        // Size of the menus and on-screen text. The menus are laid out for a 1080p screen, so on a
+        // bigger screen (1440p, 4K) everything is scaled up to the same size it has at 1080p.
+        public static float UiScale
+        {
+            get
+            {
+                float v = menuScale != null ? menuScale.Value : 0f;
+                if (v <= 0f) v = Screen.height / 1080f;
+                return Mathf.Clamp(v, 0.5f, 4f);
+            }
+        }
+        public static float GuiW { get { return Screen.width / UiScale; } }
+        public static float GuiH { get { return Screen.height / UiScale; } }
         ConfigEntry<KeyCode> throwKey;
         ConfigEntry<KeyCode> bucketKey;
         ConfigEntry<KeyCode> giggleKey;
@@ -393,6 +408,7 @@ namespace YanSimModMenu
             cfgWeeklyWatchers = Config.Bind("Saved", "WeeklyRivalWatchers", true, "1980s Custom Mode: more students watch the rival each week (week 1: none, week 10: 6 extra).");
             cfgInstantMatch = Config.Bind("Saved", "InstantMatchmaking", false, "Max the rival/suitor affection so the rival confesses to her suitor at the end of the first day (202X and 1980s).");
             pauseWhileOpen = Config.Bind("General", "PauseWhileOpen", true, "Pause the game (timeScale 0) while the menu is open.");
+            menuScale = Config.Bind("General", "MenuScale", 0f, "Size of the mod menus and on-screen text. 0 = automatic (same size as on a 1080p screen, so 2 on a 4K screen). 1 = original size, 1.5 = 50% bigger, and so on.");
 
             cfgLockSanity = Config.Bind("Saved", "LockSanity", false, "Keep sanity at 100%.");
             cfgLockHealth = Config.Bind("Saved", "LockHealth", false, "Keep health locked.");
@@ -810,6 +826,12 @@ namespace YanSimModMenu
 
         void OnGUI()
         {
+            // The compliment highlight is drawn over 3D positions on the screen, so in real pixels.
+            GUI.matrix = Matrix4x4.identity;
+            if (showHelper) { try { DrawComplimentHighlight(); } catch (Exception) { } }
+            // Everything else is laid out for 1080p and scaled to the screen.
+            float sc = UiScale;
+            GUI.matrix = Matrix4x4.Scale(new Vector3(sc, sc, 1f));
             if (endless != null) { try { endless.OnGUI(); } catch (Exception e) { Logger.LogWarning("Endless window: " + e.Message); } }
             // Backup way to catch the menu key, in case a scene stops Input.GetKeyDown from seeing it.
             Event ev = Event.current;
@@ -823,7 +845,7 @@ namespace YanSimModMenu
 
             try
             {
-                if (showHelper) { DrawTopicHelper(); DrawComplimentHighlight(); }
+                if (showHelper) DrawTopicHelper();
                 DrawHud();
                 if (noteActive) DrawNoteHelper();
             }
@@ -856,6 +878,18 @@ namespace YanSimModMenu
                 pauseWhileOpen.Value = np;
                 Time.timeScale = np ? 0f : (gameSpeedOn ? gameSpeed : savedTimeScale);
             }
+
+            GUILayout.BeginHorizontal();
+            bool auto = menuScale.Value <= 0f;
+            GUILayout.Label("Menu size: " + (auto ? "Auto (" + UiScale.ToString("0.##") + "x)" : menuScale.Value.ToString("0.##") + "x"), GUILayout.Width(150));
+            bool na = GUILayout.Toggle(auto, "Auto", GUILayout.Width(55));
+            if (na != auto) menuScale.Value = na ? 0f : Mathf.Round(UiScale * 4f) / 4f;
+            if (!na)
+            {
+                if (GUILayout.Button("-", GUILayout.Width(26))) menuScale.Value = Mathf.Max(0.5f, menuScale.Value - 0.25f);
+                if (GUILayout.Button("+", GUILayout.Width(26))) menuScale.Value = Mathf.Min(4f, menuScale.Value + 0.25f);
+            }
+            GUILayout.EndHorizontal();
 
             tab = GUILayout.Toolbar(tab, tabs);
             scroll = GUILayout.BeginScrollView(scroll);
@@ -1410,7 +1444,7 @@ namespace YanSimModMenu
                 }
 
                 GUI.depth = -900;
-                Rect r = new Rect(Screen.width - 400, 90, 390, 190);
+                Rect r = new Rect(GuiW - 400, 90, 390, 190);
                 GUI.Box(r, "Topic helper: " + who);
                 GUILayout.BeginArea(new Rect(r.x + 8, r.y + 24, r.width - 16, r.height - 28));
                 GUILayout.Label("LOVES (say you love it): " + (likes.Length > 0 ? likes.ToString() : "none"));
@@ -3509,8 +3543,8 @@ namespace YanSimModMenu
             if (noteExtra.Length > 0) sb.Append("\n").Append(noteExtra);
             GUIStyle style = new GUIStyle(GUI.skin.box) { fontSize = 16, alignment = TextAnchor.MiddleCenter, wordWrap = true };
             style.normal.textColor = noteGood.Count > 0 ? new Color(0.55f, 1f, 0.55f) : new Color(1f, 0.6f, 0.6f);
-            float w = Mathf.Min(620f, Screen.width - 40f);
-            GUI.Box(new Rect((Screen.width - w) / 2f, 20f, w, noteExtra.Length > 0 ? 78f : 56f), sb.ToString(), style);
+            float w = Mathf.Min(620f, GuiW - 40f);
+            GUI.Box(new Rect((GuiW - w) / 2f, 20f, w, noteExtra.Length > 0 ? 78f : 56f), sb.ToString(), style);
         }
 
         void DrawHud()
@@ -3536,33 +3570,33 @@ namespace YanSimModMenu
                     else count = amnesiaManaged ? amnesiaCount : (inv.AmnesiaBomb ? 1 : 0);
                 }
                 string txt = "Bomb: " + BombNames[bombSel] + "  x" + count + "   [" + bombCycleKey.Value + " switch / " + throwKey.Value + " throw]";
-                GUI.Box(new Rect(Screen.width - 330, y, 320, 26), txt, hudStyle);
+                GUI.Box(new Rect(GuiW - 330, y, 320, 26), txt, hudStyle);
                 y += 30;
             }
             if (nemesisLit && nemesisCache != null && nemesisCache.Student != null && yan != null)
             {
                 float dist = Vector3.Distance(yan.transform.position, nemesisCache.Student.transform.position);
-                GUI.Box(new Rect(Screen.width - 330, y, 320, 26), "Nemesis: " + dist.ToString("0") + " m away (purple outline)", hudStyle);
+                GUI.Box(new Rect(GuiW - 330, y, 320, 26), "Nemesis: " + dist.ToString("0") + " m away (purple outline)", hudStyle);
                 y += 30;
             }
             if (elimPending >= 0)
             {
                 GUIStyle ask = new GUIStyle(GUI.skin.box) { fontSize = 18, alignment = TextAnchor.MiddleCenter, wordWrap = true };
                 ask.normal.textColor = Color.white;
-                float aw = Mathf.Min(560f, Screen.width - 40f);
+                float aw = Mathf.Min(560f, GuiW - 40f);
                 string msg = "Rival elimination: " + ElimNames[elimPending] +
                              "\n(now: " + ElimNames[CurrentElimination()] + ")" +
                              "\n\nAre you sure you want this method?" +
                              "\n[Enter] Yes     [Backspace] No     [" + elimKey.Value + "] Next option";
-                GUI.Box(new Rect((Screen.width - aw) / 2f, Screen.height * 0.3f, aw, 130f), msg, ask);
+                GUI.Box(new Rect((GuiW - aw) / 2f, GuiH * 0.3f, aw, 130f), msg, ask);
             }
             if (hotkeyScale > 1.001f)
             {
-                GUI.Box(new Rect(Screen.width - 330, y, 320, 26), "Time: " + hotkeyScale.ToString("0") + "x   [" + timeResetKey.Value + " = normal]", hudStyle);
+                GUI.Box(new Rect(GuiW - 330, y, 320, 26), "Time: " + hotkeyScale.ToString("0") + "x   [" + timeResetKey.Value + " = normal]", hudStyle);
                 y += 30;
             }
             if (Time.unscaledTime < toastUntil && toast.Length > 0)
-                GUI.Box(new Rect(Screen.width - 330, y, 320, 26), toast, hudStyle);
+                GUI.Box(new Rect(GuiW - 330, y, 320, 26), toast, hudStyle);
         }
 
         void DrawWeaponsTab()
