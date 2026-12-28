@@ -11,6 +11,9 @@ the mod to a new build of the game.
 |---|---|---|
 | `YanSimModMenu.cs` | All of the mod's code. | Building |
 | `EndlessCore.cs`, `EndlessGen.cs`, `EndlessMode.cs` | Endless Mode (see ENDLESS.md). The first two don't use Unity, so they can be tested on their own. | Building |
+| `CustomItems.cs` | Custom item looks and abilities from a Unity asset bundle (see ITEMS.md). | Building |
+| `KillMethods.cs` | Kill methods (Life Note deaths with any weapon). | Building |
+| `unity/Assets/Editor/*.cs` | Unity editor scripts for making items. They go in a Unity 6000.2.8f1 project, not in the DLL (the `.csproj` leaves them out). | Making items |
 | `YanSimModMenu.csproj` | The project file. It tells `dotnet build` to make a .NET Framework 4.7.2 DLL called `YanSimModMenu.dll`, and where to find the game and BepInEx DLLs it compiles against. | Building |
 
 Both files go in the same folder, and `dotnet build` won't work without the `.csproj`. Players never

@@ -24,12 +24,13 @@ namespace YanSimModMenu
     [BepInPlugin("local.yansim.modmenu", "Yan Sim Mod Menu", Version)]
     public class ModMenuPlugin : BaseUnityPlugin
     {
-        public const string Version = "0.26.1";
+        public const string Version = "0.28";
         ConfigEntry<KeyCode> toggleKey;
         ConfigEntry<bool> pauseWhileOpen;
         static ConfigEntry<float> menuScale;
         static ConfigEntry<bool> fitScreen;
         bool hudFitErr;
+        float retryTimeCheckAt = -1f;
 
         // Size of the menus and on-screen text. The menus are laid out for a 1080p screen, so on a
         // bigger screen (1440p, 4K) everything is scaled up to the same size it has at 1080p.
@@ -185,7 +186,7 @@ namespace YanSimModMenu
         string[] sceneNames;
         string sceneFilter = "";
         ConfigEntry<KeyCode> clockBackKey, clockFwdKey;
-        ConfigEntry<KeyCode> noclipKey, noclipModKey;
+        ConfigEntry<KeyCode> noclipKey, noclipModKey, killMethodKey;
         ConfigEntry<float> cfgNoclipSpeed;
         bool noclip;
         Vector3 noclipPos;
@@ -369,6 +370,7 @@ namespace YanSimModMenu
             cfgClockStep = Config.Bind("Saved", "ClockStepMinutes", 10, "Minutes the clock keys move per press.");
             noclipKey = Config.Bind("Keys", "NoclipKey", KeyCode.Q, "Noclip on / off (held together with the noclip modifier key).");
             noclipModKey = Config.Bind("Keys", "NoclipModifierKey", KeyCode.LeftAlt, "Hold this with the noclip key. Set to None to use the noclip key alone.");
+            killMethodKey = Config.Bind("Keys", "KillMethodKey", KeyCode.L, "Switch how your weapon attacks kill: normal / burning / electrocution / dismemberment.");
             cfgNoclipSpeed = Config.Bind("Saved", "NoclipSpeed", 8f, "Noclip flying speed in meters per second (Shift = 3x).");
             fastForwardKey = Config.Bind("Keys", "FastForwardHoldKey", KeyCode.BackQuote, "Hold to fast-forward anything (cutscenes too) at the action speed.");
             coverKey = Config.Bind("Keys", "CoverUpKitKey", KeyCode.H, "Teleport the things that hide blood to you (raincoat, occult robe, gloves).");
@@ -505,6 +507,7 @@ namespace YanSimModMenu
             try { InitHarmony(); }
             catch (Exception e) { Logger.LogWarning("Harmony init failed (club perks / speed-up disabled): " + e); }
             endless = EndlessMode.Create(Config, harmony ?? new Harmony("local.yansim.modmenu.endless"), Logger);
+            items = CustomItems.Create(Logger);
 
             Logger.LogInfo("Yan Sim Mod Menu " + Version + " loaded. Press " + toggleKey.Value + " in game.");
         }
@@ -575,6 +578,7 @@ namespace YanSimModMenu
         // ------------------------------------------------------------------
 
         EndlessMode endless;
+        CustomItems items;
 
         // ---------------- Fit to screen ----------------
         // The game's resolution list only offers some sizes, so on a 16:10 laptop it ends up with black bars.
@@ -682,8 +686,20 @@ namespace YanSimModMenu
 
         void Update()
         {
+            if (retryTimeCheckAt > 0f && Time.unscaledTime >= retryTimeCheckAt)
+            {
+                retryTimeCheckAt = -1f;
+                if (Time.timeScale > 0f && Time.timeScale < 0.01f)
+                {
+                    Time.timeScale = 1f;
+                    Logger.LogInfo("Time was still slowed from the game over screen; set back to normal.");
+                }
+            }
             try { UpdateHudFit(); } catch (Exception e) { if (!hudFitErr) { hudFitErr = true; Logger.LogWarning("HUD fit: " + e.Message); } }
             if (endless != null) { try { endless.Update(); } catch (Exception e) { Logger.LogWarning("Endless: " + e.Message); } }
+            if (items != null) { try { items.Update(); } catch (Exception e) { Logger.LogWarning("Items: " + e.Message); } }
+            Safe("Kill methods", KillMethods.Update);
+            if (!open && KeyDown(killMethodKey.Value)) KillMethods.Cycle();
             bool pressed = false;
             try { pressed = Input.GetKeyDown(toggleKey.Value); }
             catch (Exception e) { Logger.LogWarning("Input error: " + e.Message); }
@@ -1871,6 +1887,7 @@ namespace YanSimModMenu
             KeyRow("Clock forward", clockFwdKey, 27);
             KeyRow("Noclip on / off", noclipKey, 28);
             KeyRow("   ...held together with", noclipModKey, 29);
+            KeyRow("Switch kill method", killMethodKey, 30);
             GUILayout.Label("Teleport keys (pressed together with " + teleModKey.Value + "):");
             for (int i = 0; i < 9; i++) KeyRow("   " + TeleName[i], teleSlotKeys[i], 15 + i);
             spillKeyOn = GUILayout.Toggle(spillKeyOn, "Pour key works (off: no key pours, not even the game's own Z)");
@@ -1901,6 +1918,7 @@ namespace YanSimModMenu
                 clockFwdKey.Value = KeyCode.Keypad6;
                 noclipKey.Value = KeyCode.Q;
                 noclipModKey.Value = KeyCode.LeftAlt;
+                killMethodKey.Value = KeyCode.L;
                 for (int i = 0; i < 9; i++) teleSlotKeys[i].Value = KeyCode.Alpha1 + i;
                 rebinding = -1;
                 Config.Save();
@@ -1931,6 +1949,7 @@ namespace YanSimModMenu
                     all.Add(clockFwdKey);
                     all.Add(noclipKey);
                     all.Add(noclipModKey);
+                    all.Add(killMethodKey);
                     ConfigEntry<KeyCode> target = all[Mathf.Clamp(rebinding, 0, all.Count - 1)];
                     target.Value = e.keyCode;
                     Config.Save();
@@ -2230,6 +2249,8 @@ namespace YanSimModMenu
         {
             harmony = new Harmony("local.yansim.modmenu");
             PatchFitScreen();
+            KillMethods.Toast = Toast;
+            KillMethods.Init(harmony, Logger);
             try
             {
                 harmony.Patch(AccessTools.Method(typeof(BucketScript), "Update"),
@@ -3244,6 +3265,12 @@ namespace YanSimModMenu
         // so the gift shop and the LoveManager read our values.
         void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
+            // Retrying a failed mission reloads the school straight from the game over screen, which had
+            // slowed time to almost nothing (0.0001). Nothing in the school turns it back up, so the mission
+            // intro hangs. Check shortly after any school load and put time back to normal if it's still
+            // at that game-over value. A real pause (exactly 0) is left alone.
+            if (scene.name == "SchoolScene") retryTimeCheckAt = Time.unscaledTime + 0.5f;
+            KillMethods.OnSceneLoaded();
             try
             {
                 if (autoGifts) GrantGifts();
@@ -3707,6 +3734,11 @@ namespace YanSimModMenu
                              "\n[Enter] Yes     [Backspace] No     [" + elimKey.Value + "] Next option";
                 GUI.Box(new Rect((GuiW - aw) / 2f, GuiH * 0.3f, aw, 130f), msg, ask);
             }
+            if (KillMethods.Current != KillMethods.Method.Normal)
+            {
+                GUI.Box(new Rect(GuiW - 330, y, 320, 26), "Kill method: " + KillMethods.Names[(int)KillMethods.Current] + "   [" + killMethodKey.Value + " switch]", hudStyle);
+                y += 30;
+            }
             if (hotkeyScale > 1.001f)
             {
                 GUI.Box(new Rect(GuiW - 330, y, 320, 26), "Time: " + hotkeyScale.ToString("0") + "x   [" + timeResetKey.Value + " = normal]", hudStyle);
@@ -3718,6 +3750,22 @@ namespace YanSimModMenu
 
         void DrawWeaponsTab()
         {
+            if (items != null)
+            {
+                GUILayout.Label("=== CUSTOM ITEM LOOKS (from Unity) ===");
+                GUILayout.Label(items.Status);
+                GUILayout.Label("Weapons with a custom look here: " + items.AppliedCount + ".  Settings: BepInEx\\config\\CustomItems\\items.json");
+                if (GUILayout.Button("Reload items (after building in Unity or editing items.json)", GUILayout.Width(420))) items.Reload();
+                GUILayout.Space(8);
+            }
+            GUILayout.Label("=== KILL METHOD (any weapon) ===");
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Attacks kill by:", GUILayout.Width(120));
+            KillMethods.Current = (KillMethods.Method)GUILayout.Toolbar((int)KillMethods.Current, KillMethods.Names);
+            GUILayout.EndHorizontal();
+            GUILayout.Label("In game press " + killMethodKey.Value + " to switch. The others use the Life Note easter egg's own deaths. Only attacks you start with a weapon change." +
+                            (KillMethods.Patched < 2 ? "  (Not available: the game's code didn't match. See the log.)" : ""));
+            GUILayout.Space(8);
             GUILayout.Label("=== WEAPONS ===");
             if (yan == null) { GUILayout.Label("Player not found."); return; }
 

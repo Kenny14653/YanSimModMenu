@@ -61,6 +61,7 @@ These are for playing with the menu **closed**. You can rebind every key on the 
 | **Z** | Start / stop pouring the bucket you're holding. It never runs dry and leaves a trail of puddles (can be switched off on the Extras tab) |
 | **+** / **-** on the Student Info screen | Raise or lower that student's reputation by 10 (hold Shift for 1) |
 | **P** | Add info points |
+| **L** | Switch kill method: Normal, or one of the Life Note easter egg's deaths (Burning, Electrocution, Falcon Punch, Ebola, Blood Explosion, Turn to Stone). Works with any weapon; shown in the top-right corner |
 | **K** | Switch rival elimination shortcut (off / matchmaking / rejection / expel), then **Enter** to confirm or **Backspace** to cancel |
 | **=** (+) / numpad **+** | Speed up time like the debug menu: 2x, 3x, 4x, 5x, 10x, 15x, 20x, 25x |
 | **-** / numpad **-** | Time back to normal |
@@ -72,7 +73,8 @@ These are for playing with the menu **closed**. You can rebind every key on the 
 - **Player:** lock sanity and health, move speed, noclip (with a fly-speed slider), keep all stats maxed, money, keep reputation at 100.
 - **Items:** tick any inventory item to get it, infinite items, pinned items that come back every day,
   bombs, Alphabet Challenge tools, infinite car battery, unlimited body bag box.
-- **Weapons:** bring weapons and murder tools to you or duplicate them, blood-clean kit, buckets.
+- **Weapons:** kill method (see **L** above), custom item looks made in Unity (see [ITEMS.md](ITEMS.md)),
+  bring weapons and murder tools to you or duplicate them, blood-clean kit, buckets.
 - **Students:** befriend everyone, tasks, Student Info, likes and dislikes (all of these can run
   automatically), own every gift-shop gift, instant matchmaking (the rival confesses to her suitor at
   the end of the day, in 202X and 1980s mode), more students watching the rival each week in 1980s Custom
@@ -145,6 +147,12 @@ changed that part of the game. The rest of the menu still works.
 ---
 
 ## Changelog
+
+**0.28** — **Kill methods.** Press **L** (or pick one at the top of the Weapons tab) and any weapon attack you start kills the way the Life Note easter egg does, using the game's own Life Note code: Burning, Electrocution, Falcon Punch, Ebola, Blood Explosion or Turn to Stone. **Normal** leaves attacks alone. Works on students, teachers (no struggle) and Raibaru (after her close-up). Only attacks you start are changed; teacher counters, shoves, the iron maiden, the freezer and the Nemesis are untouched. Yandere-chan is always freed after the kill, the victim's prompt is removed, and if an effect misses (a Falcon Punch that doesn't land) the student can be attacked again. Turn to Stone is done step by step by the mod, because the game's own version stops halfway on some models (the nurse). **Item abilities** for custom items: `self_clean` (the weapon wipes itself 2 seconds after it gets bloody, like washing it at a sink) and `no_blood_on_you` (Yandere-chan stays clean while holding it). The Unity "Make Smooth Training Blade" tool builds a smooth example knife.
+
+**0.27** — **Custom item looks from Unity** (see [ITEMS.md](ITEMS.md)): make an item in Unity, build it with **Yan Sim > Build Item Bundles**, and `BepInEx\config\CustomItems\items.json` puts it on any weapon by name or ID. The weapon keeps everything else (pick-up, kills, evidence). The mod sizes and turns your item to match the weapon it replaces. `weapons.txt` lists the weapons in the current scene. **Reload items** on the Weapons tab reloads without restarting.
+
+**0.26.2** — Fix: retrying a mission after failing it froze the game, because the game-over screen's slowed-down time carried over into the reloaded mission. Time is now set back to normal when the mission reloads.
 
 **0.26.1** — **Fit the game to my screen** (top of the menu, saved as `FitToScreen`): for screens the game's resolution list doesn't offer, like 16:10 laptops (2560×1600). Whenever the game asks for a full screen size, it gets your monitor's own size instead, so there are no black bars. Windowed requests are left alone, including the 512×512 window the game uses to make Custom Mode and student portraits, as are screenshots and photos. On screens narrower than 16:9, the game's HUD is fitted inside the screen so nothing near the edges is cut off. The original HUD settings come back when the option is off.
 
