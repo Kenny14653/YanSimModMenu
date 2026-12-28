@@ -24,7 +24,7 @@ namespace YanSimModMenu
     [BepInPlugin("local.yansim.modmenu", "Yan Sim Mod Menu", Version)]
     public class ModMenuPlugin : BaseUnityPlugin
     {
-        public const string Version = "0.28";
+        public const string Version = "0.28.1";
         ConfigEntry<KeyCode> toggleKey;
         ConfigEntry<bool> pauseWhileOpen;
         static ConfigEntry<float> menuScale;
@@ -2222,7 +2222,9 @@ namespace YanSimModMenu
         public static void WoodChipperPostfix(WoodChipperScript __instance)
         {
             if (!instantDisposal || __instance == null) return;
-            if (__instance.BurnTimer > 0f) __instance.BurnTimer = 0f; // kiln cooldown
+            // Kiln cooldown counts down; the game hides its timer panel on the frame it reaches 0, and skips that
+            // entirely if it's already 0. So leave a sliver and let the game finish it next frame.
+            if (__instance.BurnTimer > 0.01f) __instance.BurnTimer = 0.0001f;
         }
 
         public static void WasherPostfix(WashingMachineScript __instance)
@@ -2348,11 +2350,24 @@ namespace YanSimModMenu
         // Wrapping a corpse plays Yandere's ConcealAnim; the wrap finishes when that animation
         // reaches its end (YandereScript.UpdateMovement -> StopWrappingCorpse). Playing it at 20x
         // finishes the wrap in a fraction of a second, through the game's own ending.
+        AnimationState wrapState;
+        float wrapOrigSpeed = 1f;
+
         void ApplyInstantWrap()
         {
-            if (!instantWrap || yan == null || !yan.WrappingCorpse || yan.CharacterAnimation == null || string.IsNullOrEmpty(yan.ConcealAnim)) return;
-            AnimationState st = yan.CharacterAnimation[yan.ConcealAnim];
-            if (st != null && st.speed < 20f) st.speed = 20f;
+            bool on = instantWrap && yan != null && yan.WrappingCorpse && yan.CharacterAnimation != null && !string.IsNullOrEmpty(yan.ConcealAnim);
+            if (on)
+            {
+                AnimationState st = yan.CharacterAnimation[yan.ConcealAnim];
+                if (st == null) return;
+                if (wrapState != st) { if (wrapState != null) wrapState.speed = wrapOrigSpeed; wrapState = st; wrapOrigSpeed = st.speed > 0f ? st.speed : 1f; }
+                if (st.speed < 20f) st.speed = 20f;
+            }
+            else if (wrapState != null)
+            {
+                wrapState.speed = wrapOrigSpeed;   // back to normal once the wrap is done (or the option is off)
+                wrapState = null;
+            }
         }
 
         // Attack kills run through AttackManagerScript, with its own timers, the victim's animation
@@ -2376,49 +2391,72 @@ namespace YanSimModMenu
             }
         }
 
-        // Speeds up only the animations, not the game's clock. These actions end when Yandere's
-        // animation reaches its end (dismembering, washing, burying, digging, the dumpster, the
-        // shower), so a faster animation finishes them sooner. Attack kills use the game's own
-        // attack speed (AttackManager.AnimSpeed, which it sets to 2 itself in one case) for both
-        // Yandere and the victim. Dumping a body and the wood chipper also run a timer, which is
-        // pushed along at the same rate. Speeds are put back when the action ends.
+        // Speeds up only the animations, not the game's clock. Each action ends the game's own way, checked in
+        // the game's code (build 535):
+        //   attack kills     - AttackManager: AttackTimer += deltaTime * AnimSpeed, ends at the animation's length.
+        //                      Both animations and AnimSpeed are raised together; AnimSpeed is put back afterwards
+        //                      (the game never resets it, so a later normal attack would end early otherwise).
+        //   dismembering, washing a weapon, burying, digging - end when Yandere's animation reaches its end.
+        //   dumping a body (incinerator, wood chipper) - DumpTimer counts UP: pushed along.
+        //   regular shower   - YandereShowerScript.Timer counts DOWN from 6; the shower ends below 1. Pushed down.
+        //   emergency shower - EmergencyShowerScript.Timer counts UP through its phases. Pushed along.
+        // Only animations already playing forward are sped up, by multiplying their speed; paused or reversed
+        // ones are left alone, and every speed goes back exactly to what it was when the action ends.
         readonly Dictionary<AnimationState, float> animSpeedChanged = new Dictionary<AnimationState, float>();
+        AttackManagerScript boostedAttackManager;
+        float attackManagerOrigSpeed = 1f;
 
         void ApplyActionAnimSpeed()
         {
             float sp = Mathf.Max(1f, attackSpeed);
-            bool active = false;
-            if (!open && yan != null && sp > 1.001f)
+            float extra = Time.deltaTime * (sp - 1f);
+            bool active = false, attackActive = false;
+            if (!open && yan != null && sp > 1.001f && Time.timeScale > 0f)
             {
                 AttackManagerScript am = yan.AttackManager;
-                bool attackKill = fastAttack && am != null && am.IsAttacking();
-                if (attackKill)
+                if (fastAttack && am != null && am.IsAttacking())
                 {
-                    active = true;
+                    active = attackActive = true;
+                    if (boostedAttackManager != am) { boostedAttackManager = am; attackManagerOrigSpeed = am.AnimSpeed > 0f ? am.AnimSpeed : 1f; }
                     SpeedState(am.YandereAnim, am.AnimName, sp);
                     SpeedState(am.VictimAnim, am.VictimAnimName, sp);
-                    am.AnimSpeed = sp;
+                    float want = attackManagerOrigSpeed * sp;
+                    if (am.AnimSpeed < want) am.AnimSpeed = want;
                 }
-                bool yanAction = (fastAttack && yan.Attacking) || (fastDismember && yan.Dismembering) || (fastWash && yan.CleaningWeapon) ||
-                                 (fastShower && yan.Bathing) ||
-                                 (fastDispose && (yan.Dumping || yan.DumpsterGrabbing || yan.Chipping || yan.Burying || yan.Digging));
-                if (yanAction && yan.CharacterAnimation != null)
+
+                bool regularShower = fastShower && yan.Bathing && yan.YandereShower != null;
+                EmergencyShowerScript emergency = null;
+                if (fastShower)
+                    foreach (EmergencyShowerScript es in FindAllSceneCached<EmergencyShowerScript>())
+                        if (es != null && es.Bathing && es.isActiveAndEnabled) { emergency = es; break; }
+
+                bool yanAction = (fastDismember && yan.Dismembering) || (fastWash && yan.CleaningWeapon) ||
+                                 regularShower || emergency != null ||
+                                 (fastDispose && (yan.Dumping || yan.Chipping || yan.Burying || yan.Digging));
+                if (yanAction)
                 {
                     active = true;
-                    foreach (AnimationState st in yan.CharacterAnimation)
-                        if (st != null && st.enabled && st.weight > 0.01f) SpeedState(st, sp);
-                    if (fastDispose && (yan.Dumping || yan.Chipping)) yan.DumpTimer += Time.deltaTime * (sp - 1f);
-                    if (fastShower && yan.Bathing)
-                        foreach (YandereShowerScript sh in FindAllSceneCached<YandereShowerScript>())
-                            if (sh != null && sh.isActiveAndEnabled) sh.Timer += Time.deltaTime * (sp - 1f);
+                    if (yan.CharacterAnimation != null)
+                        foreach (AnimationState st in yan.CharacterAnimation)
+                            if (st != null && st.enabled && st.weight > 0.01f) SpeedState(st, sp);
+                    if (fastDispose && (yan.Dumping || yan.Chipping)) yan.DumpTimer += extra;
+                    if (regularShower) yan.YandereShower.Timer = Mathf.MoveTowards(yan.YandereShower.Timer, 0f, extra);
+                    if (emergency != null) emergency.Timer += extra;
                 }
             }
-            if (!active && animSpeedChanged.Count > 0)
+            if (!attackActive && boostedAttackManager != null)
             {
-                foreach (KeyValuePair<AnimationState, float> kv in animSpeedChanged)
-                    if (kv.Key != null && kv.Key.speed > kv.Value) kv.Key.speed = kv.Value;
-                animSpeedChanged.Clear();
+                try { if (boostedAttackManager.AnimSpeed > attackManagerOrigSpeed) boostedAttackManager.AnimSpeed = attackManagerOrigSpeed; } catch (Exception) { }
+                boostedAttackManager = null;
             }
+            if (!active && animSpeedChanged.Count > 0) RestoreAnimSpeeds();
+        }
+
+        void RestoreAnimSpeeds()
+        {
+            foreach (KeyValuePair<AnimationState, float> kv in animSpeedChanged)
+                if (kv.Key != null) kv.Key.speed = kv.Value;
+            animSpeedChanged.Clear();
         }
 
         void SpeedState(Animation anim, string name, float sp)
@@ -2430,8 +2468,15 @@ namespace YanSimModMenu
 
         void SpeedState(AnimationState st, float sp)
         {
-            if (!animSpeedChanged.ContainsKey(st)) animSpeedChanged[st] = st.speed > 0f && st.speed < sp ? st.speed : 1f;
-            if (st.speed < sp) st.speed = sp;
+            float orig;
+            if (!animSpeedChanged.TryGetValue(st, out orig))
+            {
+                orig = st.speed;
+                if (orig <= 0f) return;          // paused or playing backwards on purpose: leave it
+                animSpeedChanged[st] = orig;
+            }
+            float want = orig * sp;
+            if (st.speed < want) st.speed = want;
         }
 
         readonly Dictionary<Type, object[]> sceneCache = new Dictionary<Type, object[]>();
